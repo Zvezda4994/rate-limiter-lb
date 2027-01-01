@@ -115,9 +115,6 @@ class LoadBalancer:
                         response += chunk
                 if not response:
                     raise OSError("empty response (backend dropped connection)")
-                client_conn.sendall(response)
-                self._bump("forwarded")
-                return
             except OSError:
                 backend.healthy = False
                 print(f"[lb] backend {backend} failed mid-request, failing over", flush=True)
@@ -125,6 +122,11 @@ class LoadBalancer:
             finally:
                 with backend.lock:
                     backend.active_connections -= 1
+
+            # outside the try: if the client is gone, that's not the backend's fault
+            client_conn.sendall(response)
+            self._bump("forwarded")
+            return
 
         client_conn.sendall(
             b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
